@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Model Bench · Results</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.5 system-ui,sans-serif;color:#19293b;background:#f6f8fa;--line:#dbe2e9;--muted:#536579;--accent:#006959}
+body{margin:0}main,header>div{max-width:1280px;margin:auto;padding:24px 4vw}
+header{background:#132c38;color:white}header>div{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}h1{font-size:1.6rem;letter-spacing:-.04em}h2{font-size:1.25rem}h3{font-size:1rem;overflow-wrap:anywhere}
+#stats{color:#bbded8;margin-right:auto}nav{display:flex;gap:14px}a{color:#9df5dc;font-weight:600}
+section{margin:0 0 20px;background:white;padding:clamp(14px,2vw,28px);border:1px solid var(--line);border-radius:14px}
+p,summary,label{color:var(--muted)}p{margin:6px 0 14px}summary{cursor:pointer;font-weight:600;padding:12px 0 4px}
+.scroll{overflow:auto;margin:8px 0}table{width:100%;border-collapse:collapse;font-size:.91rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);padding:10px 12px}
+th{background:#eff4f6;color:#395165;font-size:.82rem}th:first-child,td:first-child{text-align:left}
+td:first-child{font-weight:600}td.metric{font-weight:700;color:var(--accent);background:#eef9f6}
+.controls,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+label{display:block;font-size:.85rem;font-weight:600;min-width:0}select{width:100%;background:white;padding:9px;border:1px solid #b5c3d0;color:inherit;font:inherit;border-radius:6px;margin-top:4px}
+article{min-width:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:#f5f8fa;padding:14px;border-radius:8px;font:13px/1.55 monospace}
+.good{color:var(--accent)}.bad{color:#a33720}strong{display:block;margin-top:6px}
+#match{background:#ecf5f5;padding:12px;border-radius:6px;margin:16px 0 6px;white-space:pre-line}
+@media(max-width:680px){.controls,.pair{grid-template-columns:1fr}header>div{gap:8px}main{padding:14px 3vw}table{font-size:.85rem}}
+</style>
+<header><div><h1>Model Bench</h1><span id="stats"></span><nav></nav></div></header>
+<main></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const data=JSON.parse(document.getElementById('data').textContent)
+const main=document.querySelector('main')
+const fmt=x=>x==null?'—':typeof x==='number'?x.toLocaleString('en-US',{maximumFractionDigits:2}):String(x)
+const label=r=>[r.name,r.engine].filter(Boolean).join(' · ')
+const json=x=>JSON.stringify(x,null,2)
+function el(parent,tag,text){
+  const node=document.createElement(tag)
+  if(text!=null)node.textContent=text
+  parent.append(node)
+  return node
+}
+function section(id,title,note){
+  el(document.querySelector('nav'),'a',title).href='#'+id
+  const s=el(main,'section')
+  s.id=id
+  el(s,'h2',title)
+  el(s,'p',note)
+  return s
+}
+function table(parent,headers,rows,metric){
+  const box=el(parent,'div')
+  box.className='scroll'
+  const t=el(box,'table'),head=el(el(t,'thead'),'tr'),body=el(t,'tbody')
+  headers.forEach(h=>el(head,'th',h))
+  for(const cells of rows){
+    const tr=el(body,'tr')
+    cells.forEach((v,i)=>{const td=el(tr,'td',fmt(v)); if(i===metric)td.className='metric'})
+  }
+}
+function details(parent,title,body){
+  const d=el(parent,'details')
+  el(d,'summary',title)
+  if(body!=null)el(d,'pre',body)
+  return d
+}
+const planned=data.configs.reduce((n,c)=>n+c.plan.tasks.length*c.plan.rounds,0)
+document.querySelector('#stats').textContent=data.attempts.length+' / '+planned+' attempts recorded'
+for(const suite of ['pi','quality']){
+  const rows=data.scores.filter(r=>r.suite===suite)
+  if(!rows.length)continue
+  const pi=suite==='pi'
+  const s=section(suite,pi?'Pi agent':'Quality',pi?
+  'Strict passes require a clean finish and an in-scope fix that passes both test sets. Working fixes can include unfinished runs. Best, worst and mean count passes in complete rounds.':
+  'One reply per task. Scores use exact checks, tool arguments or hidden Python tests. Each percentage covers recorded attempts only.')
+  const configs=data.configs.filter(c=>c.plan.suite===suite)
+  if(new Set(configs.map(c=>json(c.plan))).size>1 || rows.some(r=>r.completed!==r.planned))
+    el(s,'p','Partial results or different test plans. Check the task sets and settings before comparing scores.').className='bad'
+  table(s,['Configuration','Recorded','Passes','Success',...(pi?['Working','Always passed¹','Mean','Best','Worst','Timeouts','Decode tok/s']:[]),'Median s','Median output tokens','Total output tokens'],
+    rows.map(r=>[label(r),r.completed+' / '+r.planned,r.passed,r.percent+'%',...(pi?[r.working,r.always_passed+' / '+r.complete_tasks,r.avg_passes,r.best,r.worst,r.timeouts,r.median_decode_tok_s]:[]),r.median_seconds,r.median_tokens,r.generated]),3)
+  if(pi){
+    el(s,'p','¹ Tasks passed every round, out of tasks with all rounds recorded. Decode speed is the median of attempts with server timings.')
+    table(details(s,'Rounds'),['Configuration','Round','Seed','Passed','Recorded','Planned'],data.rounds.map(r=>[label(r),r.round,r.seed,r.passed,r.completed,r.planned]),3)
+  }
+  const cats=data.categories.filter(r=>r.suite===suite)
+  table(details(s,pi?'Languages':'Categories'),['Configuration','Group','Passed','Recorded'],cats.map(r=>[label(r),r.group,r.passed,r.completed]),2)
+  const failures=data.failures.filter(r=>r.suite===suite)
+  if(failures.length)table(details(s,'Failures by task'),['Configuration','Task','Reason','Count','Recorded'],failures.map(r=>[label(r),r.task,r.reason,r.count,r.completed]))
+}
+if(data.throughput.length){
+  const s=section('speed','Throughput','Server tokens per second for 256-token generation or uncached prompt processing. Wall time includes the request and response. Warm-ups are excluded.')
+  table(s,['Configuration','API','Workload','Recorded','Median tok/s','Min tok/s','Max tok/s','Median wall s'],
+    data.throughput.map(r=>[label(r),r.api,r.task,r.completed+' / '+r.planned,r.median_tok_s,r.min_tok_s,r.max_tok_s,r.median_seconds]),4)
+}
+function inspect(){
+  const s=section('inspect','Compare','Changing a configuration keeps the task and round fixed. Missing attempts are shown as unrecorded.')
+  const controls=el(s,'div')
+  controls.className='controls'
+  function select(id,title){
+    const node=el(el(controls,'label',title),'select')
+    node.id=id
+    return node
+  }
+  const suite=select('suite','Suite'),task=select('task','Task'),a=select('a','Configuration A'),b=select('b','Configuration B')
+  const match=el(s,'div'),view=el(s,'div')
+  match.id='match'
+  const suites=[...new Set(data.scores.map(r=>r.suite))]
+  for(const name of suites)suite.add(new Option(name==='pi'?'Pi agent':'Quality',name))
+  let rows
+  function reset(){
+    rows=data.attempts.filter(r=>r.suite===suite.value)
+    task.replaceChildren()
+    const keys=new Set()
+    for(const r of rows){
+      const key=r.task+'/'+r.round
+      if(keys.has(key))continue
+      task.add(new Option(r.group+' / '+r.task+(suite.value==='pi'?' · round '+r.round:''),key))
+      keys.add(key)
+    }
+    const configs=data.scores.filter(r=>r.suite===suite.value)
+    a.replaceChildren()
+    b.replaceChildren(new Option('Single view',''))
+    configs.forEach(r=>{for(const sel of [a,b])sel.add(new Option(label(r),r.name))})
+    if(configs.length>1)b.selectedIndex=2
+    compare()
+  }
+  function compare(){
+    const index=name=>new Map(rows.filter(r=>r.name===name).map(r=>[r.task+'/'+r.round,r]))
+    const left=index(a.value),right=index(b.value)
+    let onlyA=0,onlyB=0,both=0,neither=0,tokensA=0,tokensB=0,matched=0
+    for(const [key,x] of left){
+      const y=right.get(key)
+      if(!y)continue
+      if(x.verdict==='pass' && y.verdict==='pass'){
+        both++
+        if(x.tokens!=null && y.tokens!=null){matched++;tokensA+=x.tokens;tokensB+=y.tokens}
+      }else if(x.verdict==='pass')onlyA++
+      else if(y.verdict==='pass')onlyB++
+      else neither++
+    }
+    match.hidden=!b.value
+    match.textContent='Shared attempts · Only A passed '+onlyA+'  /  Only B passed '+onlyB+'  /  Both passed '+both+'  /  Both failed '+neither+
+      (matched?'\nOutput tokens on '+matched+' shared passes · A '+fmt(tokensA)+'  /  B '+fmt(tokensB):'')
+    view.replaceChildren()
+    const item=data.tasks[suite.value][task.value.split('/')[0]]
+    details(view,'Prompt',item.prompt).open=true
+    if(item.expected!==undefined)details(view,'Expected answer or hidden cases',json(item.expected))
+    if(item.tools)details(view,'Available tools',json(item.tools))
+    const pair=el(view,'div')
+    if(b.value)pair.className='pair'
+    for(const [sel,map] of [[a,left],[b,right]]){
+      if(!sel.value)continue
+      const card=el(pair,'article'),r=map.get(task.value)
+      el(card,'h3',sel.selectedOptions[0].text)
+      if(!r){el(card,'p','Unrecorded');continue}
+      el(card,'strong',r.verdict).className=r.verdict==='pass'?'good':'bad'
+      el(card,'p',fmt(r.seconds)+' s · '+fmt(r.tokens)+' output tokens · seed '+r.seed)
+      if(r.suite==='pi'){
+        el(card,'pre',r.patch||'No patch')
+        details(card,'Tests','Public\n'+r.public_log+'\nHidden\n'+r.hidden_log)
+        details(card,'Agent events',json(r.events))
+      }else el(card,'pre',[r.answer,r.tool_calls.length?json(r.tool_calls):''].filter(Boolean).join('\n')||'Empty reply')
+    }
+  }
+  suite.onchange=reset
+  task.onchange=a.onchange=b.onchange=compare
+  reset()
+}
+if(data.scores.length)inspect()
+details(main,'Run settings',json(data.configs))
+</script>
+</html>
