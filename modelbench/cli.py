@@ -6,9 +6,6 @@ import os
 import sys
 from pathlib import Path
 
-from . import pi, quality, runner
-from .report import export
-
 
 def prefill(value):
     if value == "0":
@@ -36,6 +33,8 @@ def output_flags(p):
 
 
 def parser():
+    from . import runner
+
     p = argparse.ArgumentParser(prog="modelbench", description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
     ls = sub.add_parser("list", help="Show task IDs, no server needed")
@@ -79,7 +78,7 @@ def parser():
     start.add_argument(
         "--prefill",
         type=prefill,
-        default=[40960, 131072],
+        default=runner.throughput.DEFAULT_PREFILL,
         help="Comma-separated prefill lengths, or 0 for decode only",
     )
     start.add_argument(
@@ -95,12 +94,23 @@ def parser():
 
 
 def main(argv=None):
+    try:
+        from . import pi, quality, runner
+        from .report import export
+    except ModuleNotFoundError as exc:
+        if exc.name != "yaml":
+            raise
+        print("modelbench: Install PyYAML with python3 -m pip install -e .", file=sys.stderr)
+        return 1
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError, OSError) as exc:
+        print(f"modelbench: Invalid fixtures.yaml: {exc}", file=sys.stderr)
+        return 1
     p = parser()
     a = p.parse_args(argv)
     try:
         if a.command == "list":
             for suite in runner.SUITES if a.suite == "all" else [a.suite]:
-                for k, v in runner.workloads(suite, [40960, 131072]).items():
+                for k, v in runner.workloads(suite, runner.throughput.DEFAULT_PREFILL).items():
                     print(
                         f"{suite:12} {k:20} {v.get('title', v.get('group')) if isinstance(v, dict) else str(v)[:62]}"
                     )

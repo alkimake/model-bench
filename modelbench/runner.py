@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from . import pi, quality, throughput
 from .cases import CASES
 from .endpoint import Endpoint
-from .fixtures import TASKS
+from .fixtures import PI, QUALITY, TASKS
 
 SUITES = ("pi", "quality", "throughput")
 SEEDS = (1009, 2027, 3037, 4051, 5059)
@@ -47,6 +47,20 @@ def workloads(suite, prefill):
     return throughput.workloads(prefill)
 
 
+def fixture_digest(suite, pool):
+    # Version 1 only hashed the task dictionaries. Preserve existing checkpoints
+    # until a shared input that was previously hardcoded actually changes.
+    if suite == "quality" and any(c["group"] == "tools" for c in pool.values()):
+        shared = QUALITY["tool_instruction"]
+        original = "9749322c5f79f398985974ce48fa0f5380edc6a650b13800c0980824d71b3dea"
+    elif suite == "throughput" and any(isinstance(v, int) for v in pool.values()):
+        shared = throughput.BLOCK
+        original = "24e9152a30bb4bcf5fe795ec01d59aa14b748d7b437ae49ce0ed0cd41046aa34"
+    else:
+        return digest(pool)
+    return digest(pool) if digest(shared) == original else digest([pool, shared])
+
+
 def plan(args, suite):
     pool = workloads(suite, args.prefill)
     if args.task:
@@ -59,7 +73,7 @@ def plan(args, suite):
         "schema": 1,
         "suite": suite,
         "tasks": list(pool),
-        "fixtures": digest(pool),
+        "fixtures": fixture_digest(suite, pool),
         "rounds": rounds,
     }
     if suite == "pi":
@@ -88,7 +102,7 @@ def pilot(endpoint, model, settings):
         endpoint,
         model,
         {"sample.txt": marker + "\n"},
-        "Use the read tool to read sample.txt in this directory. Reply with the exact contents of the file, nothing else.",
+        PI["pilot"],
         settings["temperature"],
         1234,
         settings["context"],
@@ -155,7 +169,7 @@ def run_block(args, endpoint, model, settings, pool):
                     endpoint.complete(
                         {
                             "model": model,
-                            "messages": [{"role": "user", "content": "Reply OK."}],
+                            "messages": [{"role": "user", "content": PI["warmup"]}],
                             "max_tokens": 8,
                             "temperature": 0,
                             "reasoning_effort": "none",

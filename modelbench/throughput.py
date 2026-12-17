@@ -4,13 +4,11 @@ import hashlib
 import math
 import time
 
-PROMPTS = {
-    "code": "Write a complete Python implementation of an LRU cache with get and put methods, capacity validation, type annotations, docstrings, and extensive unittest tests. Return only Python code. Continue until the implementation and tests are complete.",
-    "prose": "Write a detailed technical explanation of database transaction isolation levels, including concrete examples of dirty reads, non-repeatable reads, phantom reads and write skew. Include tradeoffs and practical guidance.",
-}
+from .fixtures import THROUGHPUT
 
-
-BLOCK = "def square(x):\n    return x * x\n\n"
+PROMPTS = THROUGHPUT["prompts"]
+BLOCK = THROUGHPUT["prefill_block"]
+DEFAULT_PREFILL = THROUGHPUT["prefill_sizes"]
 
 
 def workloads(sizes):
@@ -48,7 +46,7 @@ class Throughput:
 
     def warm(self, prefill):
         # Warm-up and calibration requests are excluded from wall time and scores.
-        timings(self.chat("Write a Python function.", 1))
+        timings(self.chat(THROUGHPUT["warmup"], 1))
         if not prefill:
             return
         if self.api == "llama":

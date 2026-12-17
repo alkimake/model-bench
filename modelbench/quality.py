@@ -8,6 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from .fixtures import QUALITY
 from .isolation import box
 
 SANDBOX = """
@@ -160,7 +161,7 @@ def request(model, case):
             0,
             {
                 "role": "system",
-                "content": "Use one appropriate function call if needed and all required arguments are known. Never invent missing information. Otherwise respond in text.",
+                "content": QUALITY["tool_instruction"],
             },
         )
     return body
@@ -195,17 +196,13 @@ def checks():
         return {"choices": [{"message": {"content": s, "tool_calls": calls}}]}
 
     assert equal(2, 2.0) and not equal(True, 1) and not equal([False], [0])
-    assert grade(CASES[0], reply("def solve(grid): return 0")) == "failed hidden tests"
-    c = next(c for c in CASES if c["id"] == "median")
-    assert (
-        grade(
-            c,
-            reply("import statistics\ndef solve(xs):return statistics.median(xs) if xs else None"),
-        )
-        == "pass"
-    )
-    assert grade(c, reply("def solve(xs):return 1/0")) == "runtime error"
-    for c in CASES[40:]:
+    cases = {c["id"]: c for c in CASES}
+    for check in QUALITY["grader_checks"]:
+        key = check["case"]
+        assert grade(cases[key], reply(check["answer"])) == check["verdict"], key
+    for c in CASES:
+        if c["group"] in ("code", "repair"):
+            continue
         exp = c["expected"]
         if c["group"] == "tools" and exp:
             result = reply("", [{"function": {"name": exp[0], "arguments": json.dumps(exp[1])}}])

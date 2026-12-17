@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Serial Pi, quality and throughput benchmarks for existing model servers"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["PyYAML>=6.0"]
 
 [project.scripts]
 modelbench = "modelbench.cli:main"
@@ -17,7 +17,7 @@ modelbench = "modelbench.cli:main"
 packages = ["modelbench"]
 
 [tool.setuptools.package-data]
-modelbench = ["*.html"]
+modelbench = ["*.html", "fixtures.yaml"]
 
 [tool.ruff]
 line-length = 100

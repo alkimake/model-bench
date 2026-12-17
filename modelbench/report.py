@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 
-from .runner import SUITES, checkpoint, digest, save, workloads
+from .runner import SUITES, checkpoint, digest, fixture_digest, save, workloads
 
 
 def middle(rows, key):
@@ -126,7 +126,7 @@ def collect(root):
             raise ValueError(f"Invalid configuration {meta}")
         sizes = [int(k.removeprefix("prefill-")) for k in keys if k.startswith("prefill-")]
         pool = workloads(suite, sizes)
-        if digest({k: pool[k] for k in keys}) != plan["fixtures"]:
+        if fixture_digest(suite, {k: pool[k] for k in keys}) != plan["fixtures"]:
             raise ValueError(
                 f"Task definitions changed. Export with the original version of modelbench for {meta}."
             )
